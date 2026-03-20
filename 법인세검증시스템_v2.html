@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>법인세 신고 검증 시스템 v2</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+  // 페이지 로드 시 worker 미리 설정 → fake worker 경고 없애기
+  document.addEventListener('DOMContentLoaded', function(){
+    if(window.pdfjsLib){
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+  });
+</script>
+<style>
+:root{--navy:#0D1B2A;--navy-mid:#1B2E45;--navy-lt:#243B55;--gold:#C9A84C;--gold-lt:#E8C872;--white:#F5F7FA;--gray:#8B9AAB;--gray-lt:#C4CDD6;--ok:#27AE60;--ng:#E74C3C;--warn:#F39C12;--border:rgba(201,168,76,.28)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Noto Sans KR',sans-serif;background:var(--navy);color:var(--white);min-height:100vh;padding:1.5rem}
+.hdr{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:1.2rem;margin-bottom:1.4rem}
+.logo{display:flex;align-items:center;gap:.75rem}
+.logo-icon{width:42px;height:42px;background:var(--gold);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.35rem}
+.logo h1{font-size:1.1rem;font-weight:800}
+.logo p{font-size:.72rem;color:var(--gray)}
+.badge{background:var(--gold);color:var(--navy);padding:.25rem .8rem;border-radius:20px;font-size:.78rem;font-weight:700}
+.tabs{display:flex;gap:.5rem;margin-bottom:1.4rem;flex-wrap:wrap}
+.tab{padding:.52rem 1.05rem;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--gray-lt);font-family:'Noto Sans KR',sans-serif;font-size:.82rem;font-weight:500;cursor:pointer;transition:all .18s}
+.tab:hover{border-color:var(--gold);color:var(--gold)}
+.tab.active{background:var(--gold);border-color:var(--gold);color:var(--navy);font-weight:700}
+.panel{display:none}
+.panel.active{display:block}
+.api-bar{background:var(--navy-mid);border:1px solid var(--border);border-radius:10px;padding:.85rem 1.1rem;margin-bottom:1.2rem;display:flex;align-items:center;gap:.75rem}
+.api-label{font-size:.82rem;color:var(--gold);font-weight:600;white-space:nowrap}
+.api-input{flex:1;background:var(--navy);border:1px solid var(--border);border-radius:7px;padding:.52rem .9rem;color:var(--white);font-family:'IBM Plex Mono',monospace;font-size:.8rem;outline:none}
+.api-input:focus{border-color:var(--gold)}
+.api-st{font-size:.72rem;padding:.25rem .65rem;border-radius:20px;white-space:nowrap}
+.st-ok{background:rgba(39,174,96,.15);color:var(--ok)}
+.st-no{background:rgba(139,154,171,.15);color:var(--gray)}
+.prog-wrap{background:var(--navy-mid);border:1px solid var(--border);border-radius:10px;padding:.95rem 1.2rem;margin-bottom:1.2rem}
+.prog-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:.55rem}
+.prog-title{font-size:.85rem;font-weight:700;color:var(--gold)}
+.prog-ct{font-size:.82rem;color:var(--gray-lt)}
+.prog-bg{height:8px;background:var(--navy-lt);border-radius:4px;overflow:hidden}
+.prog-fill{height:100%;background:linear-gradient(90deg,var(--gold),var(--gold-lt));border-radius:4px;transition:width .3s}
+.stat-row{display:flex;gap:.75rem;margin-top:.7rem;flex-wrap:wrap}
+.stat{font-size:.74rem;padding:.2rem .58rem;border-radius:5px}
+.s-ok{background:rgba(39,174,96,.15);color:var(--ok)}
+.s-ng{background:rgba(231,76,60,.15);color:var(--ng)}
+.s-pend{background:rgba(139,154,171,.12);color:var(--gray)}
+.sec{margin-bottom:1.3rem}
+.sec-hdr{display:flex;align-items:center;gap:.55rem;padding:.65rem .95rem;background:var(--navy-lt);border-radius:8px;margin-bottom:.5rem;cursor:pointer;user-select:none}
+.sec-hdr:hover{background:#2d4a66}
+.sec-title{font-size:.87rem;font-weight:700;flex:1}
+.sec-badge{font-size:.7rem;padding:.18rem .52rem;background:var(--navy-mid);border-radius:12px;color:var(--gray-lt)}
+.sec-arrow{font-size:.68rem;color:var(--gray);transition:transform .2s}
+.sec-arrow.open{transform:rotate(0deg)}
+.sec-arrow.closed{transform:rotate(180deg)}
+.chk-item{display:flex;align-items:flex-start;gap:.7rem;padding:.62rem .95rem;border-bottom:1px solid rgba(255,255,255,.04);cursor:pointer;transition:background .15s}
+.chk-item:hover{background:rgba(255,255,255,.03)}
+.chk-item:last-child{border-bottom:none}
+.chk-item.done .chk-box{background:var(--ok);border-color:var(--ok)}
+.chk-item.done .chk-text{text-decoration:line-through;color:var(--gray);opacity:.6}
+.chk-box{width:18px;height:18px;border:1.5px solid var(--border);border-radius:4px;flex-shrink:0;margin-top:2px;display:flex;align-items:center;justify-content:center;font-size:.62rem;color:#fff;transition:all .15s}
+.chk-num{font-size:.67rem;color:var(--gray);min-width:20px;font-family:'IBM Plex Mono',monospace;padding-top:3px}
+.chk-text{font-size:.81rem;line-height:1.65;color:var(--gray-lt);flex:1}
+.chk-text b{color:var(--gold-lt)}
+.tip{font-size:.71rem;color:var(--gray);margin-top:2px;display:block}
+.yn-item{display:flex;align-items:flex-start;gap:.7rem;padding:.62rem .95rem;border-bottom:1px solid rgba(255,255,255,.04)}
+.yn-item:last-child{border-bottom:none}
+.yn-num{font-size:.67rem;color:var(--gray);min-width:20px;font-family:'IBM Plex Mono',monospace;padding-top:3px}
+.yn-text{flex:1;font-size:.81rem;line-height:1.65;color:var(--gray-lt)}
+.yn-text b{color:var(--gold-lt)}
+.yn-btns{display:flex;gap:.3rem;flex-shrink:0;margin-top:1px}
+.yn-btn{padding:.18rem .55rem;border-radius:5px;border:1px solid var(--border);background:transparent;font-family:'Noto Sans KR',sans-serif;font-size:.7rem;cursor:pointer;transition:all .14s;font-weight:500;white-space:nowrap;color:var(--gray-lt)}
+.yn-btn:hover{border-color:var(--gold-lt)}
+.yn-btn.yes.on{background:rgba(39,174,96,.2);border-color:var(--ok);color:var(--ok)}
+.yn-btn.no.on{background:rgba(231,76,60,.2);border-color:var(--ng);color:var(--ng)}
+.yn-btn.na.on{background:rgba(139,154,171,.15);border-color:var(--gray);color:var(--gray)}
+.up-card{background:var(--navy-mid);border:2px dashed var(--border);border-radius:10px;padding:2rem 1.5rem;text-align:center;cursor:pointer;transition:all .18s;position:relative;margin-bottom:1rem}
+.up-card:hover,.up-card.has-file{border-style:solid;border-color:var(--gold);background:var(--navy-lt)}
+.up-card input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.up-icon{font-size:2.5rem;margin-bottom:.6rem}
+.up-title{font-size:.95rem;font-weight:700}
+.up-sub{font-size:.78rem;color:var(--gray);margin-top:.3rem}
+.up-tags{display:flex;gap:.4rem;justify-content:center;margin-top:.65rem;flex-wrap:wrap}
+.up-tag{font-size:.69rem;padding:.18rem .5rem;background:rgba(201,168,76,.12);border:1px solid var(--border);border-radius:10px;color:var(--gray-lt)}
+.up-fname{font-size:.78rem;color:var(--gold);margin-top:.5rem;font-weight:500}
+.btn-main{width:100%;padding:.88rem;background:var(--gold);color:var(--navy);border:none;border-radius:10px;font-size:.94rem;font-weight:700;font-family:'Noto Sans KR',sans-serif;cursor:pointer;transition:all .18s;margin-bottom:1rem;display:flex;align-items:center;justify-content:center;gap:.4rem}
+.btn-main:hover:not(:disabled){background:var(--gold-lt);transform:translateY(-1px)}
+.btn-main:disabled{opacity:.4;cursor:not-allowed}
+.btn-sm{padding:.3rem .78rem;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--gray-lt);font-family:'Noto Sans KR',sans-serif;font-size:.74rem;cursor:pointer;transition:all .14s}
+.btn-sm:hover{border-color:var(--gold);color:var(--gold)}
+.top-btns{display:flex;gap:.45rem;margin-bottom:.9rem;flex-wrap:wrap}
+.result-box{background:var(--navy-mid);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-top:.4rem}
+.result-hdr{background:var(--navy-lt);padding:.75rem 1.05rem;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border)}
+.result-title{font-size:.84rem;font-weight:700;color:var(--gold)}
+.result-body{padding:1.2rem;font-size:.85rem;line-height:1.7;color:var(--white);overflow-x:auto}
+.result-body table{width:100%;border-collapse:collapse;margin-bottom:1rem}
+.result-body th{background:#243B55;padding:.6rem .8rem;border:1px solid #2d4a66;text-align:left;color:var(--gold-lt);font-size:.82rem}
+.result-body td{padding:.55rem .8rem;border:1px solid #2d4a66;font-size:.82rem;vertical-align:top;line-height:1.6}
+.result-body tr:hover td{background:rgba(255,255,255,.03)}
+.result-body h3{color:var(--gold);margin:1rem 0 .5rem;font-size:.95rem}
+.result-body .grade{font-size:1.4rem;font-weight:900;text-align:center}
+/* 대시보드 카드 클릭 스타일 */
+.db-card{cursor:pointer;transition:all .18s;position:relative}
+.db-card:hover{transform:translateY(-2px);box-shadow:0 4px 16px rgba(0,0,0,.3)}
+.db-card.active-filter{outline:2px solid var(--gold);}
+.db-card .click-hint{font-size:.65rem;color:var(--gray);margin-top:.25rem}
+/* 필터 바 */
+.filter-bar{display:flex;align-items:center;gap:.5rem;margin-bottom:.75rem;flex-wrap:wrap}
+.filter-label{font-size:.78rem;color:var(--gray)}
+.filter-btn{padding:.25rem .7rem;border-radius:20px;border:1px solid var(--border);background:transparent;color:var(--gray-lt);font-size:.75rem;cursor:pointer;font-family:'Noto Sans KR',sans-serif;transition:all .15s}
+.filter-btn:hover{border-color:var(--gold);color:var(--gold)}
+.filter-btn.on{background:var(--gold);border-color:var(--gold);color:var(--navy);font-weight:700}
+.loading-box{text-align:center;padding:2.2rem}
+.spinner{width:38px;height:38px;border:3px solid var(--border);border-top-color:var(--gold);border-radius:50%;animation:spin .85s linear infinite;margin:0 auto .85rem}
+@keyframes spin{to{transform:rotate(360deg)}}
+.err{background:rgba(231,76,60,.1);border:1px solid rgba(231,76,60,.3);border-radius:8px;padding:.8rem .95rem;color:var(--ng);font-size:.81rem;margin-bottom:.8rem;display:none}
+@media(max-width:640px){body{padding:.9rem}.upload-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="hdr">
+  <div class="logo">
+    <div class="logo-icon">⚖️</div>
+    <div><h1>법인세 신고 검증 시스템</h1><p>2025귀속 · Claude AI 통합 검증</p></div>
+  </div>
+  <span class="badge">2025 사업연도</span>
+</div>
+
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('t1',this)">📋 신고 핵심 체크리스트</button>
+  <button class="tab" onclick="switchTab('t2',this)">🔍 세무조정 예/아니오</button>
+  <button class="tab" onclick="switchTab('t3',this)">🤖 AI 분석</button>
+</div>
+
+<!-- ── TAB1: 60선 ── -->
+<div id="t1" class="panel active">
+<div class="prog-wrap">
+  <div class="prog-top"><span class="prog-title">📋 2025년귀속 법인세 신고 핵심 체크리스트</span><span class="prog-ct" id="p1t">0 / 41 확인</span></div>
+  <div class="prog-bg"><div class="prog-fill" id="p1b" style="width:0%"></div></div>
+  <div class="stat-row"><span class="stat s-ok" id="p1ok">완료 0</span><span class="stat s-pend" id="p1pd">미완료 41</span></div>
+</div>
+<div class="top-btns">
+  <button class="btn-sm" onclick="resetT1()">↺ 초기화</button>
+</div>
+<div id="t1body"></div>
+</div>
+
+<!-- ── TAB2: 세무조정 ── -->
+<div id="t2" class="panel">
+<div class="prog-wrap">
+  <div class="prog-top"><span class="prog-title">🔍 세무조정 상세 체크리스트 (예/아니오)</span><span class="prog-ct" id="p2t">0 / 0 답변</span></div>
+  <div class="prog-bg"><div class="prog-fill" id="p2b" style="width:0%"></div></div>
+  <div class="stat-row"><span class="stat s-ok" id="p2y">예 0</span><span class="stat s-ng" id="p2n">아니오 0</span><span class="stat s-pend" id="p2pd">미답변 0</span></div>
+</div>
+<div class="top-btns">
+  <button class="btn-sm" onclick="resetT2()">↺ 초기화</button>
+  <button class="btn-sm" onclick="exportT2()">📄 결과 복사</button>
+</div>
+<div id="t2body"></div>
+</div>
+
+<!-- ── TAB3: AI ── -->
+<div id="t3" class="panel">
+<div class="api-bar" id="apiBar">
+  <span class="api-label">🔑 API 키</span>
+  <input type="password" class="api-input" id="apiKey" placeholder="sk-ant-api03-... (한 번 입력하면 자동 저장)" oninput="updateApiSt()">
+  <span class="api-st st-no" id="apiSt">미입력</span>
+  <button class="btn-sm" onclick="saveApiKey()" style="white-space:nowrap">💾 저장</button>
+  <button class="btn-sm" onclick="clearApiKey()" style="white-space:nowrap">🗑️ 삭제</button>
+</div>
+<div class="up-card" id="ucMain">
+  <input type="file" accept=".pdf" onchange="setFile(this)">
+  <div class="up-icon">📂</div>
+  <div class="up-title">법인세 관련 서류 PDF 업로드</div>
+  <div class="up-sub">세무조정계산서·법인세신고서·재무제표가 합쳐진 PDF 한 파일로 올려주세요<br><span style="color:var(--warn);font-size:.68rem">⚠️ 20MB 이하 권장</span></div>
+  <div class="up-tags">
+    <span class="up-tag">📋 세무조정계산서</span>
+    <span class="up-tag">📄 법인세 신고서</span>
+    <span class="up-tag">📊 재무제표</span>
+  </div>
+  <div class="up-fname" id="ufMain"></div>
+</div>
+<div class="err" id="errMsg"></div>
+
+<!-- API 테스트 버튼 -->
+<button class="btn-sm" id="testBtn" onclick="testAPI()" style="width:100%;padding:.7rem;margin-bottom:.7rem;border-radius:10px;font-size:.85rem">
+  🔌 API 키 연결 테스트 (PDF 없이)
+</button>
+<div id="testResult" style="display:none;background:var(--navy-mid);border:1px solid var(--border);border-radius:8px;padding:.8rem 1rem;font-size:.82rem;margin-bottom:.8rem"></div>
+
+<button class="btn-main" id="aiBtn" onclick="runAI()">🔍 &nbsp;법인세 신고 AI 검증 시작</button>
+<div class="loading-box" id="aiLoading" style="display:none"><div class="spinner"></div><p style="color:var(--gray);font-size:.84rem" id="loadingMsg">PDF 변환 중…<br><span style="font-size:.75rem">잠시만 기다려 주세요</span></p></div>
+<div class="result-box" id="aiResult" style="display:none">
+  <div class="result-hdr">
+    <span class="result-title">✅ AI 검증 결과</span>
+    <div style="display:flex;gap:.4rem;align-items:center">
+      <button class="btn-sm" onclick="copyAI()">📋 복사</button>
+    </div>
+  </div>
+  <!-- 필터 바 -->
+  <div class="filter-bar" id="filterBar" style="padding:.65rem 1rem;border-bottom:1px solid var(--border);display:none">
+    <span class="filter-label">🔍 필터:</span>
+    <button class="filter-btn on" onclick="filterRows('all',this)">전체 보기</button>
+    <button class="filter-btn" onclick="filterRows('ok',this)">✅ 정상만</button>
+    <button class="filter-btn" onclick="filterRows('warn',this)">⚠️ 주의만</button>
+    <button class="filter-btn" onclick="filterRows('err',this)">❌ 오류만</button>
+  </div>
+  <div class="result-body" id="aiBody"></div>
+</div>
+</div>
+
+<script>
+/* ─── DATA 60선 ─── */
+const D1=[
+  {cat:'📌 기업 일반사항',items:[
+    {n:1,t:'<b>외부회계감사 대상회사</b> 해당 여부 (자산120억·부채70억·매출액100억·종업원100명 중 2가지 이상)',tip:'자산500억 or 매출500억 이상→무조건 외감 (2020년귀속분부터)'},
+    {n:2,t:'<b>자산(토지) 재평가이익</b> → 공시지가로 임의평가증 가능 (익금산입(기타)/손금산입(-유보))'},
+    {n:3,t:'<b>이익준비금</b> → 자본금의 1/2에 달할 때까지 현금배당액의 10% 이상 적립 여부'},
+    {n:4,t:'<b>모든 법인</b> → 비사업용토지(10%) 및 주택(주거용 O/T 포함)(20%) 양도차익에 법인세 추가과세 검토'},
+    {n:5,t:'<b>비영리법인</b>의 3년 이상 고유목적사업용 부동산 양도 → 비과세 여부 (중·교회등 법인 승인 필수)',tip:'수익사업 영위시 이자수입 계상 要'},
+    {n:6,t:'<b>공익법인 출연재산등 보고서</b> (12월말법인) → 4월말까지 제출 여부'},
+  ]},
+  {cat:'🏗️ 국고보조금 · 이월결손금',items:[
+    {n:7,t:'<b>국고보조금</b>(열거/현재10종)으로 취득한 고정자산 존재 시 → <b>일시상각충당금/압축기장충당금</b> 적용',tip:'전기 자산 포함'},
+    {n:8,t:'국고보조금(홈택스 조회可) 수령 시 영업외이익 반영 후, 자산취득목적은 <b>세무조정으로 과세이연</b>'},
+    {n:9,t:'<b>건설업 등</b> → 진행율 기준 원칙 (VAT 도급공사 완성도기준지급 적용시 조정사항 거의 없음)'},
+    {n:10,t:'<b>이월결손금 공제</b> (\'20년귀속분부터 15년간 / \'25년귀속→\'15년 발생분부터)',tip:'공제한도: 소비성서비스업/감소 80%'},
+    {n:11,t:'<b>자본금과적립금조정명세서(갑)</b> 서식 개정 → 당해 사업연도 결손금도 기재 (\'24귀속신고분부터)'},
+  ]},
+  {cat:'💰 배당·이자·원천세',items:[
+    {n:12,t:'내국법인 지급 <b>배당은 원천징수 대상 아님</b>. 단, 지급명세서는 제출',tip:'이자 → 원천징수 대상 (금융기관 제외)'},
+    {n:13,t:'<b>배당금수입 익금불산입</b>(기타) → 지분율 20%미만(30%), 20~50%(80%), 50%이상(100%)',tip:'지급이자 존재시 차감'},
+    {n:17,t:'<b>이자수입</b> → \'15년부터 지방소득세도 특별징수 (경정징수)',tip:'귀속시기: 은행이자→현금수령일 / 인정이자→약정일'},
+    {n:18,t:'<b>원천납부세액명세서(갑)</b> → 대체분과費/비영업대금이익은 25%로 수정 필수!! (기본값 14%)'},
+    {n:19,t:'<b>지방소득세</b> (4월말까지 / 과세기간종료일 현재 관할)',tip:'법인세 → 신고당시 관할 세무서'},
+  ]},
+  {cat:'🏢 법인 형태·신고 의무',items:[
+    {n:14,t:'<b>법인의 공동사업</b>(2종) → 개인과 법인 동업 시 대부분 법인사업자로 등록',tip:'업무집행공동사업자(지분비율 안분) / 출자공동사업자(비영업대금이익)'},
+    {n:15,t:'<b>해외현지법인명세서</b> 미제출시 과태료 (법인 1,000만원/개인 500만원)',tip:'\'21년부터 6월내 제출'},
+    {n:16,t:'<b>성실신고확인서 제출 법인</b>(2종) → 4월말까지 신고',tip:'부동산임대소규모법인(\'25→19% 세율), 개인성실 법인전환사업자 / 비용공제 150만원 한도'},
+  ]},
+  {cat:'🏭 중소기업 판정',items:[
+    {n:20,t:'<b>조특법상 중소기업</b> 판정 (소비성서비스업 제외/업종별 매출액↓/자산5,000억↓)',tip:'\'25.2.28 이후 부동산임대등 제외'},
+    {n:21,t:'업종별 당기매출액 판단 → 중도개업자 연환산, 겸업시 전체매출액을 주업종 규모기준으로'},
+    {n:22,t:'<b>중소기업 유예제도</b> (생애 1회 / \'24귀속부터 6년간 / 유예기간 경과후 연도별 판단)'},
+    {n:23,t:'<b>소기업 판정</b> (중소기업특별세액감면 대상자만)',tip:'\'15년이전: 매출액100억+업종별종업원수 / \'16년이후: 업종별매출액'},
+  ]},
+  {cat:'🍽️ 기업업무추진비(접대비)',items:[
+    {n:24,t:'<b>기업업무추진비 기본한도</b> → 중소기업 3,600만원 / 부동산임대가족회사 1,800만원'},
+    {n:25,t:'상품권 구매 → <b>법인신용카드로만</b> 가능, 사용처 입증 요 (상품권관리대장 유지)'},
+  ]},
+  {cat:'🔧 감가상각',items:[
+    {n:26,t:'감가상각비 결산조정 예외(2종) → ①감면시 감가상각의제(신고조정) ②업무용승용차'},
+    {n:27,t:'<b>업종별 내용연수(별표6)</b> 주의 — 운수업 차량운반구: 업종별 내용연수 적용'},
+    {n:28,t:'<b>내용연수 변경</b>(25%가감) 및 상각방법(건물 외 정액법) 신고 검토 (최초취득 법인세신고기한까지)'},
+    {n:29,t:'인테리어 공사 → "시설장치"로 분류, 업종별 내용연수 적용 / 음식점: 8년'},
+    {n:30,t:'<b>무형자산 감가상각</b>(정액법) → 영업권 5년 / 상표권 5년 / 특허권 7년'},
+    {n:31,t:'공장·창고 → 기준내용연수의 1/2 적용 (강행규정)',tip:'ex) 철근콘크리트조→20년'},
+    {n:32,t:'"금형" → 고정자산 처리 (\'24부터 내용연수 5년)',tip:'즉시상각의제 제외 / 통합투자세액공제 가능 (2020년 귀속분부터)'},
+  ]},
+  {cat:'🎁 기부금·세금과공과',items:[
+    {n:33,t:'<b>이월기부금</b> → 오래된 기부금부터 먼저 공제 (2020년 이후 신고분부터, 납세자 유리)'},
+    {n:34,t:'세금과공과금 중 <b>장애인고용부담금 → 손금산입!</b>',tip:'cf) 시행령개정(손금불산입/24.12.31)/현재 대법원 상고중'},
+  ]},
+  {cat:'💳 가지급금·인정이자',items:[
+    {n:35,t:'<b>임차료 시가산정</b> (특수관계자간) → (시가×50%~보증금)×정기예금이자율 (2025년: 3.1%)'},
+    {n:36,t:'가지급금 존재 시 → <b>폐업·대표자퇴사(주주유지 시 제외) 금지!</b>',tip:'인정이자 미수계상분: 익년 12/31 한 송금요망'},
+    {n:37,t:'<b>인정이자율</b> (가중평균차입이자율 원칙 / 당좌대출이자율 선택시 3년간 의무적용)',tip:'기존법인 변경가능연도: 2013/2016/2019/2022/2025귀속분'},
+    {n:38,t:'가중평균차입이자율 → 가지급금보다 적어도 됨, 건설공제조합 차입금도 가능'},
+    {n:39,t:'인정이자 <b>이자소득지급명세서 제출</b> (미수이자 계상연도 익년 2월말)',tip:'원천징수 X / 가산세 과세사례 없음'},
+    {n:40,t:'<b>업무무관부동산 유예기간</b>',tip:'신속취득토지 5년 / 매매용부동산 5년 / 기타 2년'},
+    {n:41,t:'<b>업무용승용차 업무전용보험</b> 가입 여부 및 운행기록부 비치 확인 필수'},
+  ]},
+];
+
+/* ─── DATA 세무조정 예/아니오 ─── */
+const D2=[
+  {cat:'💰 가지급금 세무조정(인정이자)',items:[
+    {id:'a1',t:'특수관계인 해당 여부 (법령§2)'},
+    {id:'a2',t:'특수관계인의 가지급금 해당 여부 <b>→ 제외항목</b> 확인 (미지급소득 소득세대납액·우리사주조합 주식취득자금·퇴직금전환금·직원 가불금·중소기업 직원 주택자금 등)'},
+    {id:'a3',t:'당좌대출이자율(원칙:가중평균) 적용대상 여부 (법령§89③)  — 선택시 3년간 계속 적용'},
+    {id:'a4',t:'적정 인정이자 익금산입 여부 — 시가와 장부상 이자계상액 차액 ≥3억 또는 시가×5% (법령§89⑤⑥)'},
+    {id:'a5',t:'미수이자 회수여부 — 특수관계 미소멸 시 1년내 미회수 미수이자 익금산입·소득처분 여부 (법령§11(9))'},
+    {id:'a6',t:'가지급금 회수여부 — 특수관계 소멸시까지 미회수 가지급금 익금산입·소득처분 여부'},
+    {id:'a7',t:'업무무관 가지급금에 대한 지급이자 손금불산입 세무조정 여부 (법법§28)'},
+  ]},
+  {cat:'💸 이자비용 세무조정(지급이자 손금불산입)',items:[
+    {id:'b1',t:'특수관계인 대여금을 선급금·선급수수료 등 <b>타계정으로 회계처리</b> 여부'},
+    {id:'b2',t:'차입금을 선수금·예수금 등 타계정으로 회계처리 여부'},
+    {id:'b3',t:'지급이자를 임차료·지급수수료 등 타계정으로 회계처리 여부'},
+    {id:'b4',t:'차입금이자조정명세서상 지급이자에 <b>금융어음할인료·미지급이자·금융리스료 이자상당액·사채할인발행차금 상각액</b> 포함 여부'},
+    {id:'b5',t:'특수관계인에게 업무무관 자금 대여액을 <b>업무무관가지급금</b>에 포함 여부'},
+    {id:'b6',t:'유예기간 경과한 <b>업무무관부동산</b> 포함 여부'},
+    {id:'b7',t:'장식·환경미화 목적 서화·골동품 및 업무미사용 자동차·선박·항공기를 <b>업무무관동산</b>에 포함 여부'},
+  ]},
+  {cat:'📉 대손금 세무조정(대손상각비 손금산입)',items:[
+    {id:'c1',t:'채무보증 구상채권·특수관계인 업무무관가지급금 → <b>대손 불인정</b> 적용 여부'},
+    {id:'c2',t:'대손인정사유 (시행령§19의2) 해당 여부 — 소멸시효 완성·파산·부도 6개월이상·회생계획인가 등'},
+    {id:'c3',t:'손금공제 시기 적정 여부 — ①~⑥: 사유 발생일이 속하는 사업연도 / ⑧~⑬: 손비 계상일이 속하는 사업연도'},
+    {id:'c4',t:'대손금 손금산입 채권 회수 시 해당 사업연도 <b>익금 계상</b> 여부'},
+    {id:'c5',t:'약정에 의한 채권포기액 → <b>기부금 또는 접대비</b>로 세무조정 여부'},
+  ]},
+  {cat:'🍽️ 접대비 세무조정(접대비 시부인)',items:[
+    {id:'d1',t:'업무관련성 확인 — 기부금·광고선전비·판매부대비용 등과 구분'},
+    {id:'d2',t:'주주·임원·직원 개인 부담분을 법인이 지출 시 <b>접대비에서 제외</b> 여부 (법령§40①)'},
+    {id:'d3',t:'1만원 초과 접대비(경조금 20만원 초과) → <b>신용카드 등 적격증빙</b> 수취 여부 (미수취시 한도 무관 손금불산입)'},
+    {id:'d4',t:'기본한도 계산 시 해당 사업연도 <b>개월수</b> 검토 (중소기업 3,600만원)'},
+    {id:'d5',t:'수입금액별 한도 계산 — 특수관계인 거래 수입금액 구분 적용 여부',tip:'100억↓0.3% / 100~500억0.2% / 500억↑0.03%'},
+    {id:'d6',t:'부동산임대업 주업법인 <b>한도 50% 적용</b> 여부 (지배주주50%초과·임대수입70%이상·상시근로자5명미만)'},
+    {id:'d7',t:'<b>문화접대비</b> 추가 손금산입 검토 (접대비 한도액의 20% 추가)'},
+  ]},
+  {cat:'🚗 업무용승용차 손금산입 특례',items:[
+    {id:'e1',t:'개별소비세법§1②3호 해당 승용자동차 여부 (제외대상: 시설대여업 직접사용차·운구용차·자율주행차 등)'},
+    {id:'e2',t:'업무용승용차 관련비용 적정 여부 — 감가상각비·임차료·유류비·보험료·수선비·자동차세·통행료·금융리스이자'},
+    {id:'e3',t:'<b>업무전용 자동차보험 가입</b> 여부 (미가입 시 전액 손금불인정)'},
+    {id:'e4',t:'<b>운행기록부</b> 성실 작성·비치 여부'},
+    {id:'e5',t:'업무사용비율 적정 계산 및 손금인정 한도액 월할계산 여부'},
+    {id:'e6',t:'\'16.1.1 이후 취득 업무용승용차 → <b>5년 정액법 균등 강제상각</b> 여부',tip:'리스: 리스료-(보험료+자동차세+수선유지비) / 렌트: 렌트료의 70%'},
+    {id:'e7',t:'감가상각비(상당액) 한도초과액 <b>차기이월 손금산입</b> 적정 여부'},
+    {id:'e8',t:'사적 사용 확인 시 <b>사용자에게 소득처분</b> 여부'},
+    {id:'e9',t:'업무용승용차 처분에 따른 <b>매각손실 한도초과액</b> 손금산입 적정 여부'},
+  ]},
+  {cat:'🏭 중소기업 해당 여부',items:[
+    {id:'f1',t:'소비성서비스업(호텔·여관·주점업) 주업 영위 여부 확인'},
+    {id:'f2',t:'업종별 매출액 <b>규모기준</b> 충족 여부 (중소기업기본법 시행령 [별표1])'},
+    {id:'f3',t:'자산총액 5,000억원 미만 여부 (졸업기준)'},
+    {id:'f4',t:'공시대상기업집단 소속 여부 (독립성 기준)'},
+    {id:'f5',t:'자산총액 5천억↑법인이 지분 30%↑ 직간접 소유 최다출자자 여부'},
+    {id:'f6',t:'<b>관계기업 합산</b> 매출액이 규모기준 이내 여부'},
+  ]},
+  {cat:'💎 중소기업 특별세액감면',items:[
+    {id:'g1',t:'중소기업 여부 검토표 충족 여부'},
+    {id:'g2',t:'조특법§7①1호 <b>열거 업종</b> 영위 여부 (제조·건설·도소매·출판·방송·전기통신·연구개발·광고·전문디자인 등)'},
+    {id:'g3',t:'<b>소기업 기준</b> (중소기업기본법 시행령 [별표3]) 충족 여부 → 감면율 결정'},
+    {id:'g4',t:'<b>감면한도액</b> 초과 여부 (상시근로자 감소시: 1억원-감소인원×500만원 / 그 외: 1억원)'},
+  ]},
+  {cat:'🔬 연구인력개발비 세액공제',items:[
+    {id:'h1',t:'신고·인정받은 <b>연구소 또는 연구전담부서</b> 설치 여부'},
+    {id:'h2',t:'공제대상 비용 해당 여부 (신성장·원천기술 / 국가전략기술 / 일반 연구·인력개발비)'},
+    {id:'h3',t:'연구관리직원 인건비·겸업 연구원 인건비·정부출연금으로 지출한 R&D비 <b>제외</b> 여부'},
+    {id:'h4',t:'세액공제율 적정 여부',tip:'중소기업 일반R&D: 당기분 25% / 증가분 50%'},
+    {id:'h5',t:'위탁 R&D → 대학·국공립연구기관·정부출연연구기관 등 <b>적격기관</b> 해당 여부'},
+  ]},
+  {cat:'👥 고용증가 세액공제',items:[
+    {id:'i1',t:'소비성서비스업 제외 업종 영위 여부'},
+    {id:'i2',t:'<b>상시근로자 수 증가</b> 여부 및 적정 계산 여부 (매월말 현재 상시근로자수 합/개월수)'},
+    {id:'i3',t:'상시근로자 <b>제외대상</b> 확인 (근로계약 1년미만·단시간·임원·최대주주 배우자 등)'},
+    {id:'i4',t:'고용증가 인원 1인당 <b>공제금액</b> 적정 여부',tip:'중소기업: 청년정규직 1,100~1,300만원 / 그외 700~770만원'},
+  ]},
+  {cat:'💼 통합투자세액공제',items:[
+    {id:'j1',t:'소비성서비스업·부동산임대공급업 제외 업종 여부'},
+    {id:'j2',t:'공제대상 자산 해당 여부 — 기계장치 등 <b>사업용 유형자산</b> (토지·건축물·차량·비품 제외)'},
+    {id:'j3',t:'수도권과밀억제권역 투자 여부 확인 (중소기업 대체투자 가능 / 증설투자 제한)'},
+    {id:'j4',t:'<b>공제율</b> 적정 여부',tip:'중소기업 일반: 당기분 10% + 증가분 3%'},
+  ]},
+];
+
+/* ─── STATE ─── */
+const ck={}, yn={};
+
+window.onload=()=>{
+  // localStorage에서 API 키 불러오기
+  const saved = localStorage.getItem('anthropic_api_key');
+  if(saved){ document.getElementById('apiKey').value=saved; updateApiSt(); }
+  buildT1(); buildT2();
+};
+
+function buildT1(){
+  const w=document.getElementById('t1body');
+  let tot=0;
+  D1.forEach(sec=>{
+    tot+=sec.items.length;
+    const d=document.createElement('div'); d.className='sec';
+    d.innerHTML=`<div class="sec-hdr" onclick="toggle(this)">
+      <span class="sec-title">${sec.cat}</span>
+      <span class="sec-badge">${sec.items.length}개</span>
+      <span class="sec-arrow open">▲</span></div>
+      <div class="sec-body">${sec.items.map(it=>`
+        <div class="chk-item" id="ci${it.n}" onclick="doChk(${it.n})">
+          <span class="chk-num">${it.n}</span>
+          <div class="chk-box" id="cb${it.n}"></div>
+          <div class="chk-text">${it.t}${it.tip?`<span class="tip">💡 ${it.tip}</span>`:''}</div>
+        </div>`).join('')}</div>`;
+    w.appendChild(d);
+  });
+  upT1(tot);
+}
+
+function buildT2(){
+  const w=document.getElementById('t2body');
+  let tot=0;
+  D2.forEach(sec=>{
+    tot+=sec.items.length;
+    sec.items.forEach(it=>yn[it.id]=null);
+    const d=document.createElement('div'); d.className='sec';
+    d.innerHTML=`<div class="sec-hdr" onclick="toggle(this)">
+      <span class="sec-title">${sec.cat}</span>
+      <span class="sec-badge">${sec.items.length}개</span>
+      <span class="sec-arrow open">▲</span></div>
+      <div class="sec-body">${sec.items.map((it,i)=>`
+        <div class="yn-item">
+          <span class="yn-num">${i+1}</span>
+          <div class="yn-text">${it.t}${it.tip?`<span class="tip">💡 ${it.tip}</span>`:''}</div>
+          <div class="yn-btns">
+            <button class="yn-btn yes" id="${it.id}_y" onclick="setYN('${it.id}','y',event)">예</button>
+            <button class="yn-btn no"  id="${it.id}_n" onclick="setYN('${it.id}','n',event)">아니오</button>
+            <button class="yn-btn na"  id="${it.id}_na" onclick="setYN('${it.id}','na',event)">해당없음</button>
+          </div>
+        </div>`).join('')}</div>`;
+    w.appendChild(d);
+  });
+  upT2(tot);
+}
+
+function doChk(n){
+  ck[n]=!ck[n];
+  const ci=document.getElementById('ci'+n);
+  const cb=document.getElementById('cb'+n);
+  if(ck[n]){ ci.classList.add('done'); cb.textContent='✓'; }
+  else{ ci.classList.remove('done'); cb.textContent=''; }
+  let tot=0; D1.forEach(s=>tot+=s.items.length);
+  upT1(tot);
+}
+function upT1(tot){
+  const done=Object.values(ck).filter(Boolean).length;
+  const pct=tot?done/tot*100:0;
+  document.getElementById('p1b').style.width=pct+'%';
+  document.getElementById('p1t').textContent=done+' / '+tot+' 확인';
+  document.getElementById('p1ok').textContent='완료 '+done;
+  document.getElementById('p1pd').textContent='미완료 '+(tot-done);
+}
+
+function setYN(id,v,e){ if(e)e.stopPropagation();
+  ['y','n','na'].forEach(x=>document.getElementById(id+'_'+x).classList.remove('on'));
+  document.getElementById(id+'_'+v).classList.add('on');
+  yn[id]=v;
+  let tot=0; D2.forEach(s=>tot+=s.items.length);
+  upT2(tot);
+}
+function upT2(tot){
+  const vals=Object.values(yn);
+  const ans=vals.filter(v=>v!==null).length;
+  const yes=vals.filter(v=>v==='y').length;
+  const no=vals.filter(v=>v==='n').length;
+  const pct=tot?ans/tot*100:0;
+  document.getElementById('p2b').style.width=pct+'%';
+  document.getElementById('p2t').textContent=ans+' / '+tot+' 답변';
+  document.getElementById('p2y').textContent='예 '+yes;
+  document.getElementById('p2n').textContent='아니오 '+no;
+  document.getElementById('p2pd').textContent='미답변 '+(tot-ans);
+}
+
+function toggle(hdr){
+  const body=hdr.nextElementSibling;
+  const arr=hdr.querySelector('.sec-arrow');
+  if(body.style.display==='none'){ body.style.display=''; arr.className='sec-arrow open'; }
+  else{ body.style.display='none'; arr.className='sec-arrow closed'; }
+}
+
+function switchTab(id,btn){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+
+/* 대시보드 카드 필터링 */
+function filterRows(status){
+  const rows = document.querySelectorAll('.result-row');
+  document.querySelectorAll('.dash-card').forEach(c=>c.style.outline='none');
+  if(status==='all'){
+    rows.forEach(r=>r.style.display='');
+  } else {
+    const map={'ok':'✅','warn':'⚠️','err':'❌'};
+    rows.forEach(r=>{
+      const cell=r.querySelector('.status-cell');
+      r.style.display=(cell&&cell.textContent.includes(map[status]))?'':'none';
+    });
+  }
+  const card=document.getElementById('card-'+status);
+  if(card) card.style.outline='2px solid #C9A84C';
+  const tbl=document.getElementById('detail-table');
+  if(tbl) tbl.scrollIntoView({behavior:'smooth'});
+}
+
+function resetT1(){
+  Object.keys(ck).forEach(k=>{ ck[k]=false; });
+  document.querySelectorAll('.chk-item').forEach(el=>{el.classList.remove('done');});
+  document.querySelectorAll('.chk-box').forEach(el=>{el.textContent='';});
+  let tot=0; D1.forEach(s=>tot+=s.items.length); upT1(tot);
+}
+function resetT2(){
+  Object.keys(yn).forEach(k=>{ yn[k]=null; });
+  document.querySelectorAll('.yn-btn').forEach(b=>b.classList.remove('on'));
+  let tot=0; D2.forEach(s=>tot+=s.items.length); upT2(tot);
+}
+
+function exportT2(){
+  const map={'y':'✅ 예','n':'❌ 아니오','na':'➖ 해당없음',null:'⬜ 미답변'};
+  let out=['=== 법인세 세무조정 체크리스트 결과 ===\n'];
+  D2.forEach(sec=>{
+    out.push('\n▶ '+sec.cat);
+    sec.items.forEach((it,i)=>{ out.push('  '+(i+1)+'. '+map[yn[it.id]]+' '+it.t.replace(/<[^>]+>/g,'')); });
+  });
+  navigator.clipboard.writeText(out.join('\n')).then(()=>alert('클립보드에 복사되었습니다!')).catch(()=>alert('복사 실패'));
+}
+
+/* ─── AI ─── */
+const uFiles=[null];
+function setFile(inp){ const f=inp.files[0]; if(!f)return; uFiles[0]=f; document.getElementById('ufMain').textContent='✓ '+f.name+' ('+Math.round(f.size/1024)+'KB)'; document.getElementById('ucMain').classList.add('has-file'); }
+function updateApiSt(){
+  const v=document.getElementById('apiKey').value;
+  const s=document.getElementById('apiSt');
+  if(v.startsWith('sk-ant-')){ s.textContent='입력됨 ✓'; s.className='api-st st-ok'; }
+  else{ s.textContent='미입력'; s.className='api-st st-no'; }
+}
+function saveApiKey(){
+  const v=document.getElementById('apiKey').value.trim();
+  if(!v.startsWith('sk-ant-')){ alert('올바른 API 키를 입력해 주세요.'); return; }
+  localStorage.setItem('anthropic_api_key', v);
+  alert('✅ API 키가 저장되었습니다!\n다음부터 자동으로 입력돼요.');
+  updateApiSt();
+}
+function clearApiKey(){
+  localStorage.removeItem('anthropic_api_key');
+  document.getElementById('apiKey').value='';
+  updateApiSt();
+  alert('🗑️ API 키가 삭제되었습니다.');
+}
+function showErr(m){ const e=document.getElementById('errMsg'); e.textContent=m; e.style.display='block'; }
+function hideErr(){ document.getElementById('errMsg').style.display='none'; }
+
+/* API 연결 테스트 */
+async function testAPI(){
+  const key=document.getElementById('apiKey').value.trim();
+  if(!key.startsWith('sk-ant-')){ alert('API 키를 먼저 입력해 주세요.'); return; }
+  const btn=document.getElementById('testBtn');
+  const res_div=document.getElementById('testResult');
+  btn.disabled=true; btn.textContent='테스트 중…';
+  res_div.style.display='none';
+  try{
+    const res=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:'claude-haiku-4-5-20251001',max_tokens:50,messages:[{role:'user',content:'안녕하세요! 한 문장으로 대답해주세요.'}]})
+    });
+    const data=await res.json();
+    if(res.ok){
+      const reply=data.content?.[0]?.text||'응답 없음';
+      res_div.innerHTML='✅ <b style="color:var(--ok)">API 연결 성공!</b><br><span style="color:var(--gray-lt)">Claude 응답: '+reply+'</span>';
+    } else {
+      const msg=data.error?.message||'알 수 없는 오류';
+      res_div.innerHTML='❌ <b style="color:var(--ng)">오류 ['+res.status+']</b><br><span style="color:var(--gray-lt)">'+msg+'</span>';
+    }
+  }catch(e){
+    res_div.innerHTML='❌ <b style="color:var(--ng)">연결 실패</b><br><span style="color:var(--gray-lt)">'+e.message+'</span>';
+  } finally {
+    btn.disabled=false; btn.textContent='🔌 API 키 연결 테스트 (PDF 없이)';
+    res_div.style.display='block';
+  }
+}
+
+/* PDF → 이미지 배열 변환 (PDF.js 사용) */
+async function pdfToImages(file){
+  const arrayBuf = await file.arrayBuffer();
+  const pdf = await window.pdfjsLib.getDocument({data: arrayBuf}).promise;
+  const images = [];
+  const totalPages = Math.min(pdf.numPages, 30); // 최대 30페이지
+  for(let i=1; i<=totalPages; i++){
+    document.getElementById('loadingMsg').textContent =
+      `📄 PDF 변환 중… ${i}/${totalPages} 페이지`;
+    const page = await pdf.getPage(i);
+    const viewport = page.getViewport({scale: 1.2});
+    const canvas = document.createElement('canvas');
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    const ctx = canvas.getContext('2d');
+    await page.render({canvasContext: ctx, viewport}).promise;
+    const b64 = canvas.toDataURL('image/jpeg', 0.75).split(',')[1];
+    images.push(b64);
+  }
+  return images;
+}
+
+async function runAI(){
+  hideErr();
+  const key=document.getElementById('apiKey').value.trim();
+  if(!key.startsWith('sk-ant-')){ showErr('❌ API 키를 입력해 주세요.'); return; }
+  if(!uFiles[0]){ showErr('❌ PDF 파일을 업로드해 주세요.'); return; }
+  document.getElementById('aiBtn').disabled=true;
+  document.getElementById('aiLoading').style.display='block';
+  document.getElementById('aiResult').style.display='none';
+  try{
+    // PDF → 이미지 변환
+    document.getElementById('loadingMsg').textContent='📄 PDF 변환 중…';
+    const images = await pdfToImages(uFiles[0]);
+    document.getElementById('loadingMsg').textContent='🤖 Claude가 분석 중… (30초~2분 소요)';
+
+    // 이미지 블록 생성
+    const blocks=[];
+    images.forEach((b64, i)=>{
+      blocks.push({type:'image', source:{type:'base64', media_type:'image/jpeg', data:b64}});
+      blocks.push({type:'text', text:`위는 PDF ${i+1}/${images.length} 페이지입니다.`});
+    });
+    blocks.push({type:'text', text:`
+──────────────────────────────────
+【1. 기본 수치 일치 검증】
+- 세무조정계산서 조정항목 ↔ 법인세 신고서 수치 일치 여부
+- 재무제표 당기순이익 ↔ 세무조정 출발 수치 일치 여부
+- 과세표준·산출세액·공제감면세액·납부세액 계산 검증
+
+【2. 세무조정 적정성 검토】
+- 익금산입/익금불산입 조정 적정성
+- 손금산입/손금불산입 조정 적정성
+- 유보 및 소득처분 내역의 적절성
+
+【3. 주요 오류 위험 항목 (60선 기반)】
+- 가지급금 인정이자 및 지급이자 손금불산입
+- 접대비(기업업무추진비) 한도 초과 반영
+- 감가상각 세무조정 (업종별 내용연수, 업무용승용차)
+- 대손충당금 세무조정 적정성
+- 중소기업 판정 및 세액감면 적정성
+- 통합투자세액공제 대상자산 및 공제율
+- 이월결손금 공제 한도 및 귀속연도
+- 이월기부금·고용증가세액공제 등
+
+【4. 종합 의견】
+- 발견된 오류 또는 위험 항목 요약
+- 추가 검토 필요 사항
+- 전반적 신고 적정성 최종 평가
+──────────────────────────────────
+
+결과는 반드시 아래 형식의 HTML 표로만 작성해주세요. 마크다운이나 일반 텍스트 없이 HTML만 출력하세요.
+
+<h3 style="color:#C9A84C;margin:1rem 0 .5rem">📊 법인세 신고 검증 결과</h3>
+
+결과는 반드시 아래 구조의 HTML만 출력하세요. 마크다운·텍스트 없이 HTML만.
+
+<!-- ① 상단 요약 대시보드 카드 (클릭 가능, filterRows 함수 사용) -->
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:.75rem;margin-bottom:1.2rem">
+  <div id="card-all" onclick="filterRows('all')" style="background:#1B2E45;border:1px solid rgba(201,168,76,.3);border-radius:12px;padding:1rem;text-align:center;cursor:pointer;transition:all .2s" onmouseover="this.style.background='#243B55'" onmouseout="this.style.background='#1B2E45'">
+    <div style="font-size:.72rem;color:#8B9AAB;margin-bottom:.3rem">전체 검토항목</div>
+    <div style="font-size:2rem;font-weight:900;color:#E8C872">실제숫자</div>
+    <div style="font-size:.7rem;color:#8B9AAB;margin-top:.2rem">🔍 전체보기</div>
+  </div>
+  <div id="card-ok" onclick="filterRows('ok')" style="background:#1B2E45;border:1px solid rgba(39,174,96,.3);border-radius:12px;padding:1rem;text-align:center;cursor:pointer;transition:all .2s" onmouseover="this.style.background='#243B55'" onmouseout="this.style.background='#1B2E45'">
+    <div style="font-size:.72rem;color:#8B9AAB;margin-bottom:.3rem">✅ 정상</div>
+    <div style="font-size:2rem;font-weight:900;color:#27AE60">실제숫자</div>
+    <div style="font-size:.7rem;color:#27AE60;margin-top:.2rem">클릭하여 보기</div>
+  </div>
+  <div id="card-warn" onclick="filterRows('warn')" style="background:#1B2E45;border:1px solid rgba(243,156,18,.3);border-radius:12px;padding:1rem;text-align:center;cursor:pointer;transition:all .2s" onmouseover="this.style.background='#243B55'" onmouseout="this.style.background='#1B2E45'">
+    <div style="font-size:.72rem;color:#8B9AAB;margin-bottom:.3rem">⚠️ 주의</div>
+    <div style="font-size:2rem;font-weight:900;color:#F39C12">실제숫자</div>
+    <div style="font-size:.7rem;color:#F39C12;margin-top:.2rem">클릭하여 보기</div>
+  </div>
+  <div id="card-err" onclick="filterRows('err')" style="background:#1B2E45;border:1px solid rgba(231,76,60,.3);border-radius:12px;padding:1rem;text-align:center;cursor:pointer;transition:all .2s" onmouseover="this.style.background='#243B55'" onmouseout="this.style.background='#1B2E45'">
+    <div style="font-size:.72rem;color:#8B9AAB;margin-bottom:.3rem">❌ 오류</div>
+    <div style="font-size:2rem;font-weight:900;color:#E74C3C">실제숫자</div>
+    <div style="font-size:.7rem;color:#E74C3C;margin-top:.2rem">클릭하여 보기</div>
+  </div>
+</div>
+
+<!-- 종합등급 배너 -->
+<div style="background:linear-gradient(135deg,#1B2E45,#243B55);border:1px solid rgba(201,168,76,.4);border-radius:12px;padding:1rem 1.5rem;margin-bottom:1.5rem;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem">
+  <div>
+    <div style="font-size:.75rem;color:#8B9AAB">신고 적정성 종합등급</div>
+    <div style="font-size:2.2rem;font-weight:900;color:#C9A84C;line-height:1.2">실제등급</div>
+    <div style="font-size:.8rem;color:#C4CDD6;margin-top:.2rem">종합 한 줄 평가 문장</div>
+  </div>
+  <div style="text-align:right">
+    <div style="font-size:.75rem;color:#8B9AAB">과세표준 세무조정 합계</div>
+    <div style="font-size:1.3rem;font-weight:700;color:#E8C872">₩실제금액</div>
+    <div style="font-size:.75rem;color:#8B9AAB;margin-top:.3rem">세무조정: 익금 N건 / 손금 N건</div>
+  </div>
+</div>
+
+<!-- ② 검증 상세표 (각 행에 class="result-row" 반드시 추가) -->
+<div style="font-size:.88rem;font-weight:700;color:#C9A84C;margin-bottom:.5rem" id="detail-table">📊 항목별 검증 결과</div>
+<table style="width:100%;border-collapse:collapse;font-size:.82rem;margin-bottom:1.5rem;table-layout:fixed">
+<colgroup>
+  <col style="width:16%">
+  <col style="width:26%">
+  <col style="width:12%">
+  <col style="width:46%">
+</colgroup>
+<thead><tr style="background:#243B55;position:sticky;top:0">
+  <th style="padding:.6rem .8rem;border:1px solid #2d4a66;text-align:left">구분</th>
+  <th style="padding:.6rem .8rem;border:1px solid #2d4a66;text-align:left">검토항목</th>
+  <th style="padding:.6rem .8rem;border:1px solid #2d4a66;text-align:center">판정</th>
+  <th style="padding:.6rem .8rem;border:1px solid #2d4a66;text-align:left">검토내용 및 근거</th>
+</tr></thead>
+<tbody>
+  <!-- 각 행 반드시 class="result-row" 추가, 판정셀에 class="status-cell" 추가 -->
+  <!-- 정상 행: <tr class="result-row"><td>구분</td><td>검토항목명</td><td class="status-cell" style="text-align:center">✅ 정상</td><td>근거내용</td></tr> -->
+  <!-- 주의 행: <tr class="result-row" style="background:rgba(243,156,18,.08)">...<td class="status-cell" style="text-align:center">⚠️ 주의</td>...</tr> -->
+  <!-- 오류 행: <tr class="result-row" style="background:rgba(231,76,60,.1)">...<td class="status-cell" style="text-align:center">❌ 오류</td>...</tr> -->
+</tbody>
+</table>
+
+<!-- ③ 반드시 다시 봐야 할 항목 -->
+<div style="font-size:.88rem;font-weight:700;color:#E74C3C;margin-bottom:.5rem">🚨 반드시 다시 봐야 하는 항목</div>
+<table style="width:100%;border-collapse:collapse;font-size:.82rem;margin-bottom:1.5rem">
+<thead><tr style="background:#243B55">
+  <th style="padding:.6rem .8rem;border:1px solid #2d4a66;width:22%">항목명</th>
+  <th style="padding:.6rem .8rem;border:1px solid #2d4a66;width:12%;text-align:center">위험도</th>
+  <th style="padding:.6rem .8rem;border:1px solid #2d4a66">재검토 이유</th>
+  <th style="padding:.6rem .8rem;border:1px solid #2d4a66;width:28%">조치사항</th>
+</tr></thead>
+<tbody>
+  <!-- 위험도 높음: style="background:rgba(231,76,60,.12)" -->
+  <!-- 위험도 중간: style="background:rgba(243,156,18,.08)" -->
+</tbody>
+</table>
+
+<!-- ④ 전체 세무조정 총평 -->
+<div style="font-size:.88rem;font-weight:700;color:#27AE60;margin-bottom:.5rem">📋 전체 세무조정 총평</div>
+<table style="width:100%;border-collapse:collapse;font-size:.82rem;margin-bottom:.5rem">
+<thead><tr style="background:#243B55">
+  <th style="padding:.6rem .8rem;border:1px solid #2d4a66;width:25%">구분</th>
+  <th style="padding:.6rem .8rem;border:1px solid #2d4a66">내용</th>
+</tr></thead>
+<tbody>
+  <!-- 세무조정 건수, 소득처분 내역, 과세표준 조정합계, 누락 의심항목 등 -->
+</tbody>
+</table>
+
+금액은 원(₩) 단위. 위 구조 그대로 실제 분석 내용으로 채우세요. HTML만 출력하세요.`});
+
+    const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-sonnet-4-6',max_tokens:4096,messages:[{role:'user',content:blocks}]})});
+    const data=await res.json();
+    if(!res.ok){
+      const errMsg = data.error?.message || '알 수 없는 오류';
+      if(res.status===500) throw new Error('서버 오류(500) — PDF가 너무 크거나 손상되었을 수 있습니다.');
+      if(res.status===401) throw new Error('API 키가 잘못되었습니다. 다시 확인해 주세요.');
+      if(res.status===413) throw new Error('PDF 파일이 너무 큽니다. 더 작은 파일로 시도해 주세요.');
+      throw new Error('['+res.status+'] '+errMsg);
+    }
+    let txt=data.content.filter(b=>b.type==='text').map(b=>b.text).join('\n');
+    txt = txt.replace(/```html/gi,'').replace(/```/g,'').trim();
+    document.getElementById('aiBody').innerHTML = txt;
+    document.getElementById('aiResult').style.display='block';
+    // 필터 바 표시 + 카드 클릭 이벤트 등록
+    document.getElementById('filterBar').style.display='flex';
+    setupCardClicks();
+    document.getElementById('aiResult').scrollIntoView({behavior:'smooth'});
+  }catch(e){ showErr('❌ 오류: '+e.message); }
+  finally{ document.getElementById('aiBtn').disabled=false; document.getElementById('aiLoading').style.display='none'; }
+}
+
+/* 대시보드 카드 클릭 → 필터 연동 */
+function setupCardClicks(){
+  const body = document.getElementById('aiBody');
+
+  // ① 렌더링 직후 모든 tbody tr에 data-status 태그 붙이기
+  body.querySelectorAll('tbody tr').forEach(tr=>{
+    const tds = tr.querySelectorAll('td');
+    let status = 'other'; // 판정 없는 행 (섹션 헤더 등)
+    tds.forEach(td=>{
+      const t = td.textContent.trim();
+      if(t.includes('❌'))      status = 'err';
+      else if(t.includes('⚠️') && status !== 'err') status = 'warn';
+      else if(t.includes('✅') && status === 'other') status = 'ok';
+    });
+    tr.dataset.status = status;
+
+    // 오류/주의 행 배경색 자동 적용
+    if(status === 'err'  && !tr.style.background) tr.style.background='rgba(231,76,60,.1)';
+    if(status === 'warn' && !tr.style.background) tr.style.background='rgba(243,156,18,.08)';
+  });
+
+  // ② 카드 클릭 이벤트 (cursor:pointer인 div 탐색)
+  body.querySelectorAll('div').forEach(div=>{
+    if(div.dataset.bound) return;
+    const cs = window.getComputedStyle(div);
+    if(cs.cursor !== 'pointer') return;
+    const txt = div.textContent.trim();
+    if(!txt.includes('✅') && !txt.includes('⚠️') && !txt.includes('❌') && !txt.includes('전체') && !txt.includes('보기')) return;
+
+    div.dataset.bound = '1';
+    let type = 'all';
+    // 카드 안의 이모지로 타입 결정 (단독 이모지 기준)
+    const hasErr  = txt.includes('❌');
+    const hasWarn = txt.includes('⚠️');
+    const hasOk   = txt.includes('✅');
+    if     (hasErr  && !hasWarn && !hasOk) type = 'err';
+    else if(hasWarn && !hasErr  && !hasOk) type = 'warn';
+    else if(hasOk   && !hasErr  && !hasWarn) type = 'ok';
+
+    div.addEventListener('click', ()=>{
+      // 카드 강조
+      body.querySelectorAll('div[data-bound]').forEach(c=>{ c.style.outline='none'; c.style.boxShadow='none'; });
+      div.style.outline='2px solid #C9A84C';
+      div.style.boxShadow='0 0 12px rgba(201,168,76,.4)';
+      // 필터 바 버튼 동기화
+      document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('on'));
+      const map={all:'전체 보기',ok:'✅ 정상만',warn:'⚠️ 주의만',err:'❌ 오류만'};
+      document.querySelectorAll('.filter-btn').forEach(b=>{ if(b.textContent.trim()===map[type]) b.classList.add('on'); });
+      applyFilter(type);
+      // 검증 테이블로 스크롤
+      const firstTable = body.querySelector('table');
+      if(firstTable) firstTable.scrollIntoView({behavior:'smooth', block:'start'});
+    });
+  });
+}
+
+/* 행 필터링 - data-status 기반 */
+function filterRows(type, btn){
+  document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('on'));
+  if(btn) btn.classList.add('on');
+  applyFilter(type);
+}
+
+function applyFilter(type){
+  const body = document.getElementById('aiBody');
+  body.querySelectorAll('tbody tr').forEach(tr=>{
+    const s = tr.dataset.status || 'other';
+    if(type === 'all'){
+      tr.style.display = '';
+    } else if(s === 'other'){
+      // 섹션 헤더 행 — 필터 시 숨김
+      tr.style.display = 'none';
+    } else {
+      tr.style.display = (s === type) ? '' : 'none';
+    }
+  });
+}
+function copyAI(){
+  const el = document.getElementById('aiBody');
+  const htmlContent = el.innerHTML;
+  const plainText   = el.innerText;
+  try {
+    // ClipboardItem으로 HTML + 텍스트 동시 복사 → 워드에서 표 유지
+    const item = new ClipboardItem({
+      'text/html':  new Blob([htmlContent], {type:'text/html'}),
+      'text/plain': new Blob([plainText],   {type:'text/plain'})
+    });
+    navigator.clipboard.write([item])
+      .then(()=>alert('✅ 복사 완료!\n워드에 붙여넣기(Ctrl+V) 하시면 표가 유지됩니다.'))
+      .catch(()=> fallbackCopy(plainText));
+  } catch(e){
+    fallbackCopy(plainText);
+  }
+}
+function fallbackCopy(txt){
+  navigator.clipboard.writeText(txt)
+    .then(()=>alert('✅ 복사 완료! (텍스트 형식)'))
+    .catch(()=>alert('❌ 복사 실패 — 직접 선택 후 Ctrl+C 해주세요'));
+}
+</script>
+</body>
+</html>
